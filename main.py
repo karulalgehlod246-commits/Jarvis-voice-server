@@ -23,7 +23,13 @@ async def make_speech(data: SpeechRequest):
         raise HTTPException(status_code=400, detail="Invalid text")
 
     try:
-        communicator = edge_tts.Communicate(text, VOICE)
+        communicator = edge_tts.Communicate(
+    text,
+    VOICE,
+    rate="-12%",
+    pitch="-18Hz",
+    volume="+0%"
+        )
         audio = bytearray()
 
         async for chunk in communicator.stream():
