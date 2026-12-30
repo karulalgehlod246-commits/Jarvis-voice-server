@@ -95,4 +95,100 @@ async def listen():
       </script>
     </body>
     </html>
-    """      
+    """   
+    
+import os
+import json
+import asyncio
+import urllib.request
+import urllib.error
+
+
+class ChatRequest(BaseModel):
+    message: str
+
+
+def ask_ai_provider(url, api_key, model, message):
+    payload = {
+        "model": model,
+        "messages": [
+            {
+                "role": "system",
+                "content": "You are JARVIS, a helpful personal AI assistant. Reply clearly in the user's language."
+            },
+            {
+                "role": "user",
+                "content": message
+            }
+        ]
+    }
+
+    request = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json"
+        },
+        method="POST"
+    )
+
+    with urllib.request.urlopen(request, timeout=45) as response:
+        result = json.loads(response.read().decode("utf-8"))
+
+    return result["choices"][0]["message"]["content"]
+
+
+@app.post("/chat")
+async def chat(data: ChatRequest):
+
+    message = data.message.strip()
+
+    if not message or len(message) > 4000:
+        raise HTTPException(
+            status_code=400,
+            detail="Message must be between 1 and 4000 characters"
+        )
+
+    providers = [
+        {
+            "name": "Groq",
+            "url": "https://api.groq.com/openai/v1/chat/completions",
+            "key": os.getenv("GROQ_API_KEY"),
+            "model": os.getenv("GROQ_MODEL")
+        },
+        {
+            "name": "OpenRouter",
+            "url": "https://openrouter.ai/api/v1/chat/completions",
+            "key": os.getenv("OPENROUTER_API_KEY"),
+            "model": os.getenv("OPENROUTER_MODEL")
+        }
+    ]
+
+    for provider in providers:
+        if not provider["key"] or not provider["model"]:
+            continue
+
+        try:
+            answer = await asyncio.to_thread(
+                ask_ai_provider,
+                provider["url"],
+                provider["key"],
+                provider["model"],
+                message
+            )
+
+            return {
+                "status": "success",
+                "provider": provider["name"],
+                "reply": answer
+            }
+
+        except Exception:
+            continue
+
+    raise HTTPException(
+        status_code=503,
+        detail="No AI provider available. Check provider configuration."
+    )
+    
